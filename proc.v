@@ -109,5 +109,17 @@ fn tail(path string, n int) string {
 fn exec_compiler(vexe string, args []string) ! {
 	os.setenv('VEXE', vexe, true)
 	os.unsetenv('VROOT')
-	os.execvp(vexe, args)!
+	$if windows {
+		// Windows has no exec: _execvp starts a new process and returns to the
+		// shell at once. Run V with this console and pass on its exit code.
+		mut p := os.new_process(vexe)
+		p.set_args(args)
+		p.run()
+		p.wait()
+		code := p.code
+		p.close()
+		exit(code)
+	} $else {
+		os.execvp(vexe, args)!
+	}
 }

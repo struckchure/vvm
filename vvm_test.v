@@ -94,3 +94,18 @@ fn test_stale_lock_is_taken_over() {
 	assert os.exists(marker)
 	assert !os.exists(os.join_path(p.home(), 'lock'))
 }
+
+fn test_parse_vc_pins() {
+	s := parse_version_spec('master\nvc aaf7a08c4a3186b43bb827c01d7acb370d6539fd\nvc windows 99533a7cecef5d59f7bf01ee5034f24b759ce294\n')!
+	assert s.vc_for('linux') == 'aaf7a08c4a3186b43bb827c01d7acb370d6539fd'
+	assert s.vc_for('windows') == '99533a7cecef5d59f7bf01ee5034f24b759ce294'
+	only_win := parse_version_spec('master\nvc windows 99533a7cecef5d59f7bf01ee5034f24b759ce294\n')!
+	assert only_win.vc_for('macos') == ''
+	for bad in ['master\nvc aaf7a08\n', 'master\nvc plan9 aaf7a08c4a3186b43bb827c01d7acb370d6539fd\n',
+		'master\nvc aaf7a08c4a3186b43bb827c01d7acb370d6539fd\nvc aaf7a08c4a3186b43bb827c01d7acb370d6539fd\n'] {
+		if _ := parse_version_spec(bad) {
+			assert false, bad
+		}
+	}
+	assert with_ref('vc aaf7a08c4a3186b43bb827c01d7acb370d6539fd\nmaster\n', 'x') == 'vc aaf7a08c4a3186b43bb827c01d7acb370d6539fd\nx\n'
+}

@@ -12,11 +12,22 @@ const default_repo = 'https://github.com/vlang/v'
 //     49692e6f06996d96628682c156ac9aa5748f382b   (a commit, tag or branch)
 //     repo https://github.com/me/v               (optional, default vlang/v)
 //     patch tools/compiler-patches/fix.patch     (optional, repeatable)
+//     vc aaf7a08c4a3186b43bb827c01d7acb370d6539fd (optional: the vlang/vc C
+//     vc windows 99533a7cecef5d59f7bf01ee5034f24b759ce294  snapshot to bootstrap
+//                                                 from, for all or one OS)
 struct VersionSpec {
 mut:
 	ref     string
 	repo    string = default_repo
 	patches []string
+	vc      map[string]string // OS name, or '' for every OS -> vlang/vc commit
+}
+
+const vc_oses = ['linux', 'macos', 'windows', 'freebsd', 'openbsd', 'netbsd']
+
+// vc_for returns the pinned C snapshot for an OS (os.user_os() names), or ''.
+fn (s VersionSpec) vc_for(os_name string) string {
+	return s.vc[os_name] or { s.vc[''] or { '' } }
 }
 
 fn parse_version_spec(text string) !VersionSpec {
@@ -28,6 +39,24 @@ fn parse_version_spec(text string) !VersionSpec {
 		}
 		fields := line.fields()
 		match fields[0] {
+			'vc' {
+				if fields.len !in [2, 3] || (fields.len == 3 && fields[1] !in vc_oses) {
+					return error('${version_file}:${i + 1}: write `vc <commit>` or `vc <os> <commit>`, with <os> one of ${vc_oses.join(', ')}')
+				}
+				key := if fields.len == 3 { fields[1] } else { '' }
+				sha := fields[fields.len - 1]
+				if !is_full_sha(sha) {
+					return error('${version_file}:${i + 1}: `vc` takes a full 40-character vlang/vc commit')
+				}
+				if key in s.vc {
+					return error('${version_file}:${i + 1}: a second `vc` line for ${if key == '' {
+						'every OS'
+					} else {
+						key
+					}}')
+				}
+				s.vc[key] = sha
+			}
 			'repo', 'patch' {
 				if fields.len != 2 {
 					return error('${version_file}:${i + 1}: `${fields[0]}` takes one value')
@@ -65,7 +94,7 @@ fn with_ref(text string, ref string) string {
 			continue
 		}
 		first := line.fields()[0]
-		if first !in ['repo', 'patch'] {
+		if first !in ['repo', 'patch', 'vc'] {
 			comment := if raw.contains('#') { ' #' + raw.all_after('#') } else { '' }
 			lines[i] = ref + comment
 			return lines.join('\n') + '\n'

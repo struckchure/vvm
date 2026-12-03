@@ -1,0 +1,65 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build (${{ matrix.target }})
+    needs: test
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - { os: macos-14, target: macos-arm64 }
+          - { os: macos-13, target: macos-x86_64 }
+          - { os: ubuntu-24.04, target: linux-x86_64 }
+          - { os: ubuntu-24.04-arm, target: linux-arm64 }
+          - { os: windows-latest, target: windows-x86_64 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build V (master)
+        run: |
+          git clone --depth 1 https://github.com/vlang/v "$HOME/vsrc"
+          cd "$HOME/vsrc"
+          if [ "$RUNNER_OS" = Windows ]; then cmd //c makev.bat; else make; fi
+          echo "$HOME/vsrc" >> "$GITHUB_PATH"
+
+      - name: Build vvm
+        run: |
+          ext=""; [ "$RUNNER_OS" = Windows ] && ext=".exe"
+          v -prod -o "vvm-${{ matrix.target }}$ext" .
+          "./vvm-${{ matrix.target }}$ext" --version
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vvm-${{ matrix.target }}
+          path: vvm-${{ matrix.target }}*
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        run: cd dist && sha256sum vvm-* > SHA256SUMS && cat SHA256SUMS
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "vvm $GITHUB_REF_NAME" --generate-notes

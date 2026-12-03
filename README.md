@@ -12,12 +12,13 @@ When `.v-version` or a patch changes, the next `vvm` call rebuilds the project V
 
 ## Install
 
-vvm is written in V, so the first build needs any V on your PATH:
+Prebuilt binaries for macOS, Linux and Windows are on the [releases page](https://github.com/struckchure/vvm/releases). The installer picks the right one and checks its sha256:
 
 ```sh
-git clone <this repo> ~/projects/vvm && cd ~/projects/vvm
-v -prod -o ~/.local/bin/vvm .
+curl -fsSL https://raw.githubusercontent.com/struckchure/vvm/main/install.sh | sh
 ```
+
+`VVM_VERSION=v0.2.0` pins a release; `VVM_BIN_DIR` changes the directory (default `~/.local/bin`). To build vvm from source instead, use any V: `v -prod -o ~/.local/bin/vvm .`
 
 ## Use plain `v`
 
@@ -37,7 +38,9 @@ v run main.v
 vvm deactivate    # restore PATH
 ```
 
-`vvm activate` and `vvm deactivate` change the current shell through the `vvm` shell function that `shellenv` defines. Without it, run `eval "$(vvm activate)"`. The shell code is POSIX, for zsh and bash.
+`vvm activate` and `vvm deactivate` change the current shell through the `vvm` shell function that `shellenv` defines. Without it, run `eval "$(vvm activate)"`.
+
+In PowerShell, add `vvm shellenv | Out-String | Invoke-Expression` to your profile instead. On Windows, `shellenv` also writes a `v.cmd` shim for cmd and PowerShell. `--shell=sh` or `--shell=pwsh` picks the syntax explicitly; Git Bash takes `sh`.
 
 ## `.v-version`
 
@@ -47,6 +50,8 @@ vvm deactivate    # restore PATH
 
 repo https://github.com/vlang/v          # optional: build from a fork
 patch tools/compiler-patches/fix.patch    # optional, repeatable, relative to the project
+vc aaf7a08c4a3186b43bb827c01d7acb370d6539fd          # optional: the C snapshot to bootstrap from
+vc windows 99533a7cecef5d59f7bf01ee5034f24b759ce294  # optional: the same, for one OS
 ```
 
 vvm also applies every `.v-patches/*.patch`, by name, after the `patch` lines. A file holding only a commit hash, as most projects have, works as is.
@@ -63,15 +68,16 @@ A branch or tag stays on the commit it first resolved to. `vvm install --update`
 | `vvm activate` / `vvm deactivate` | Puts the project V first on PATH in this shell, or restores PATH. |
 | `vvm <v args>` | Runs the project V: `vvm run x.v`, `vvm fmt -w .`, `vvm version`. Builds it first when needed. |
 | `vvm v <v args>` | The same, for V commands that vvm uses too: `vvm v install mod`, `vvm v help`. |
-| `vvm install [version]` | Builds the pinned V. With a version, pins it first, creating `.v-version` when there is none. `--update`, `--force`, `--bootstrap=make\|host`, `-v` to stream the build. |
+| `vvm install [version]` | Builds the pinned V. With a version, pins it first, creating `.v-version` when there is none. `--update`, `--force`, `--strict`, `--bootstrap=make\|host`, `-v` to stream the build. |
 | `vvm src` | Prints the path of the project V's sources, to edit them. |
 | `vvm rebuild` | Rebuilds the project V with itself, after you edit its sources. |
 | `vvm patch [list]` | Lists the patches, in the order they apply. |
 | `vvm patch diff` | Shows unsaved edits to V's sources. |
 | `vvm patch save <name>` | Saves those edits as `.v-patches/NNN-<name>.patch` and rebuilds. |
+| `vvm patch save --into <file>` | Folds them into `<file>`, the last patch, instead: it becomes the full diff from the commit before it. For projects that keep one cumulative patch. |
 | `vvm patch reset` | Drops unsaved edits. |
 | `vvm status` | Shows the version, the commit it built, the patches and whether it is up to date. |
-| `vvm which` | Prints the path of the project V, e.g. for an editor's V path setting. |
+| `vvm which [--strict]` | Prints the path of the project V, e.g. for an editor's V path setting or a CI step. `--strict` fails when V's sources have unsaved edits, so scripts never run on a hand-edited compiler. |
 | `vvm clean` | Deletes the project's V build. |
 
 ## Patching V
@@ -96,6 +102,6 @@ Each project's build lives in `~/.vvm/projects/<name>-<hash of its path>/` (or u
 - `state.json`: the version, commit and patch hashes the binary was built from. vvm compares it with `.v-version` on every call; no network access is needed when nothing changed.
 - `build.log`: the output of the last build.
 
-The default bootstrap is V's own `make`. Run alone, `make` pulls the newest C snapshot from `vlang/vc`, which can't build an older V. So vvm checks out the snapshot generated from the pinned commit first (each `vlang/vc` commit names its V commit), or the newest snapshot before it for a commit `vlang/vc` doesn't have, such as one from a fork. Then it runs `make local=1`, which keeps that snapshot. It needs network access and a C compiler. `--bootstrap=host` (or `VVM_BOOTSTRAP=host`) builds `cmd/v` with the V on your PATH, or `VVM_HOST_V`, instead. That works offline, but only when that V can compile the pinned sources.
+The default bootstrap is V's own `make`. Run alone, `make` pulls the newest C snapshot from `vlang/vc`, which can't build an older V. So vvm checks out the snapshot generated from the pinned commit first (each `vlang/vc` commit names its V commit), or the newest snapshot before it for a commit `vlang/vc` doesn't have, such as one from a fork. A `vc` line in `.v-version` overrides that choice, for every OS or for one, when a snapshot is known to fail somewhere (for example, on one C library). Then it runs `make local=1` (`makev.bat --local` on Windows), which keeps that snapshot. It needs network access and a C compiler. `--bootstrap=host` (or `VVM_BOOTSTRAP=host`) builds `cmd/v` with the V on your PATH, or `VVM_HOST_V`, instead. That works offline, but only when that V can compile the pinned sources.
 
-vvm supports macOS and Linux. On Windows, only `--bootstrap=host` can work, and it is untested.
+vvm runs on macOS, Linux and Windows; CI builds and runs a pinned V on all three.

@@ -49,7 +49,8 @@ fn C.kill(pid int, sig int) int
 
 fn process_alive(pid int) bool {
 	$if windows {
-		return true
+		res := os.execute('tasklist /FI "PID eq ${pid}" /NH /FO CSV')
+		return res.exit_code != 0 || res.output.contains('"${pid}"')
 	} $else {
 		return C.kill(pid, 0) == 0 || C.errno == C.EPERM
 	}
@@ -147,6 +148,7 @@ fn install_locked(p Project, opts InstallOpts) ! {
 		commit:    commit
 		patches:   patches
 		bootstrap: opts.bootstrap.str()
+		vc:        p.spec.vc_for(os.user_os())
 	})!
 	version := run([p.vexe(), 'version'], cwd: tree)!.trim_space()
 	info('installed ${version}${patch_note(patches)} at ${p.vexe()}')
@@ -176,11 +178,22 @@ fn build(p Project, commit string, opts InstallOpts) ! {
 			// `make` alone pulls the newest C snapshot and TCC, and today's
 			// snapshot cannot build an older V. Pin the snapshot made from
 			// this commit, then build with `local=1` so make leaves it alone.
-			prepare_vc(tree, commit, log)!
-			if !os.is_dir(os.join_path(tree, 'thirdparty', 'tcc', '.git')) {
-				run(['make', 'fresh_tcc'], ro) or { return build_failed(log, err) }
+			prepare_vc(tree, commit, p.spec.vc_for(os.user_os()), log)!
+			has_tcc := os.is_dir(os.join_path(tree, 'thirdparty', 'tcc', '.git'))
+			$if windows {
+				// V's Windows build script; `--local` builds from vc/v_win.c as checked out.
+				if !has_tcc {
+					run(['cmd', '/c', 'makev.bat', 'latest_tcc'], ro) or {
+						return build_failed(log, err)
+					}
+				}
+				run(['cmd', '/c', 'makev.bat', '--local'], ro) or { return build_failed(log, err) }
+			} $else {
+				if !has_tcc {
+					run(['make', 'fresh_tcc'], ro) or { return build_failed(log, err) }
+				}
+				run(['make', 'local=1'], ro) or { return build_failed(log, err) }
 			}
-			run(['make', 'local=1'], ro) or { return build_failed(log, err) }
 		}
 		.host {
 			host := host_v()!
@@ -213,10 +226,10 @@ fn self_build(p Project, verbose bool) ! {
 
 const vc_repo = 'https://github.com/vlang/vc'
 
-// prepare_vc checks out, in <tree>/vc, the vlang/vc snapshot generated from
-// `commit` (each vc commit message names its V commit), or else the newest
-// snapshot from before it, e.g. for a commit of a fork.
-fn prepare_vc(tree string, commit string, log string) ! {
+// prepare_vc checks out, in <tree>/vc, the vlang/vc snapshot pinned by a `vc`
+// line, or else the one generated from `commit` (each vc commit message names
+// its V commit), or else the newest snapshot before it, e.g. for a fork's commit.
+fn prepare_vc(tree string, commit string, pinned string, log string) ! {
 	vc := os.join_path(tree, 'vc')
 	if os.is_dir(os.join_path(vc, '.git')) {
 		info('updating the V C snapshots (vlang/vc)')
@@ -226,9 +239,21 @@ fn prepare_vc(tree string, commit string, log string) ! {
 		os.rmdir_all(vc) or {}
 		git(tree, 'clone', '--quiet', '--filter=blob:none', '--no-checkout', vc_repo, 'vc')!
 	}
-	mut snap := git(vc, 'log', 'origin/master', '-1', '--format=%H', '--fixed-strings',
-		'--grep=${commit}')!.trim_space()
-	how := if snap != '' {
+	mut snap := pinned
+	if snap != '' {
+		if _ := git(vc, 'cat-file', '-e', '${snap}^{commit}') {
+		} else {
+			git(vc, 'fetch', '--quiet', 'origin', snap) or {
+				return error('cannot fetch the pinned vlang/vc commit ${snap}: ${err}')
+			}
+		}
+	} else {
+		snap = git(vc, 'log', 'origin/master', '-1', '--format=%H', '--fixed-strings',
+			'--grep=${commit}')!.trim_space()
+	}
+	how := if pinned != '' {
+		'pinned in ${version_file}'
+	} else if snap != '' {
 		'generated from ${commit[..10]}'
 	} else {
 		'newest before ${commit[..10]}'

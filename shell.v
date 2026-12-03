@@ -25,25 +25,69 @@ fn sh_quote(s string) string {
 	return "'" + s.replace("'", "'\\''") + "'"
 }
 
-// write_shim (re)creates ~/.vvm/shims/v pointing at this vvm binary.
-fn write_shim() ! {
-	dir := shims_dir()
-	os.mkdir_all(dir)!
-	path := os.join_path(dir, 'v')
-	os.write_file(path, '#!/bin/sh\n# Created by `vvm shellenv`: the project V where a .v-version is, the system V elsewhere.\nexec ${sh_quote(os.executable())} exec-v "$@"\n')!
-	os.chmod(path, 0o755)!
+enum Shell {
+	sh   // POSIX: zsh, bash, Git Bash
+	pwsh // PowerShell
 }
 
-fn init_script() !string {
-	write_shim()!
-	return 'export PATH=${sh_quote(shims_dir())}:"\$PATH"
+fn shell_from(flags []string) !Shell {
+	for f in flags {
+		if f.starts_with('--shell=') {
+			return match f.all_after('=') {
+				'sh', 'bash', 'zsh' { Shell.sh }
+				'pwsh', 'powershell' { Shell.pwsh }
+				else { error('unknown shell `${f.all_after('=')}`; use sh or pwsh') }
+			}
+		}
+	}
+	return if os.user_os() == 'windows' { Shell.pwsh } else { Shell.sh }
+}
+
+fn ps_quote(s string) string {
+	return "'" + s.replace("'", "''") + "'"
+}
+
+// write_shims (re)creates the `v` shims in ~/.vvm/shims, pointing at this vvm
+// binary: a POSIX script everywhere, and `v.cmd` on Windows for cmd and PowerShell.
+fn write_shims() ! {
+	dir := shims_dir()
+	os.mkdir_all(dir)!
+	exe := os.executable()
+	note := 'Created by `vvm shellenv`: the project V where a .v-version is, the system V elsewhere.'
+	path := os.join_path(dir, 'v')
+	os.write_file(path, '#!/bin/sh\n# ${note}\nexec ${sh_quote(exe)} exec-v "$@"\n')!
+	os.chmod(path, 0o755)!
+	if os.user_os() == 'windows' {
+		os.write_file(os.join_path(dir, 'v.cmd'), '@echo off\r\nrem ${note}\r\n"${exe}" exec-v %*\r\n')!
+	}
+}
+
+fn init_script(shell Shell) !string {
+	write_shims()!
+	exe := os.executable()
+	return match shell {
+		.sh {
+			'export PATH=${sh_quote(shims_dir())}:"\$PATH"
 vvm() {
 	case "\$1" in
-		activate|deactivate) eval "\$(command vvm "\$@")" ;;
+		activate|deactivate) eval "\$(command vvm "\$@" --shell=sh)" ;;
 		*) command vvm "\$@" ;;
 	esac
 }
 '
+		}
+		.pwsh {
+			'\$env:PATH = ${ps_quote(shims_dir() + os.path_delimiter)} + \$env:PATH
+function vvm {
+	if (\$args.Count -gt 0 -and (\$args[0] -eq "activate" -or \$args[0] -eq "deactivate")) {
+		(& ${ps_quote(exe)} @args --shell=pwsh) -join "`n" | Invoke-Expression
+	} else {
+		& ${ps_quote(exe)} @args
+	}
+}
+'
+		}
+	}
 }
 
 // system_v finds the first `v` on PATH that is neither a vvm shim nor a vvm build.
@@ -73,18 +117,36 @@ fn exec_shim(args []string) ! {
 	exec_compiler(system_v()!, args)!
 }
 
-fn activate_script() !string {
+fn activate_script(shell Shell) !string {
 	p := load_project(os.getwd())!
 	ensure_installed(p)!
 	info('activated V ${p.spec.ref} for ${p.root}; `vvm deactivate` to leave')
-	return '${deactivate_body()}export _VVM_OLD_PATH="\$PATH"
+	return match shell {
+		.sh {
+			'${deactivate_body(shell)}export _VVM_OLD_PATH="\$PATH"
 export VVM_ACTIVE=${sh_quote(p.root)}
 export PATH=${sh_quote(p.tree())}:"\$PATH"
 hash -r 2>/dev/null
 '
+		}
+		.pwsh {
+			'${deactivate_body(shell)}\$env:_VVM_OLD_PATH = \$env:PATH
+\$env:VVM_ACTIVE = ${ps_quote(p.root)}
+\$env:PATH = ${ps_quote(p.tree() + os.path_delimiter)} + \$env:PATH
+'
+		}
+	}
 }
 
-fn deactivate_body() string {
-	return 'if [ -n "\${_VVM_OLD_PATH+x}" ]; then export PATH="\$_VVM_OLD_PATH"; unset _VVM_OLD_PATH VVM_ACTIVE; hash -r 2>/dev/null; fi
+fn deactivate_body(shell Shell) string {
+	return match shell {
+		.sh {
+			'if [ -n "\${_VVM_OLD_PATH+x}" ]; then export PATH="\$_VVM_OLD_PATH"; unset _VVM_OLD_PATH VVM_ACTIVE; hash -r 2>/dev/null; fi
 '
+		}
+		.pwsh {
+			'if (Test-Path Env:_VVM_OLD_PATH) { \$env:PATH = \$env:_VVM_OLD_PATH; Remove-Item Env:_VVM_OLD_PATH, Env:VVM_ACTIVE -ErrorAction SilentlyContinue }
+'
+		}
+	}
 }

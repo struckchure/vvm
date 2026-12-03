@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-14, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      # Any recent V builds vvm; vvm then builds the V a project pins.
+      - name: Build V (master)
+        run: |
+          git clone --depth 1 https://github.com/vlang/v "$HOME/vsrc"
+          cd "$HOME/vsrc"
+          if [ "$RUNNER_OS" = Windows ]; then cmd //c makev.bat; else make; fi
+          echo "$HOME/vsrc" >> "$GITHUB_PATH"
+
+      - name: Unit tests
+        run: v test vvm_test.v
+
+      - name: Build vvm
+        run: v -o vvm .
+
+      # End to end: pin V 0.5.1, build it with the vc snapshot generated from
+      # it, and run a program with it, through `vvm` and through the shim.
+      - name: Install and run a pinned V
+        run: |
+          mkdir -p "$RUNNER_TEMP/proj" && cd "$RUNNER_TEMP/proj"
+          printf 'fn main() {\n\tprintln("hello from " + @VHASH)\n}\n' > hello.v
+          "$GITHUB_WORKSPACE/vvm" install 0.5.1
+          "$GITHUB_WORKSPACE/vvm" status
+          "$GITHUB_WORKSPACE/vvm" run hello.v | tee out.txt
+          grep -q "hello from 0c3183c" out.txt
+          "$GITHUB_WORKSPACE/vvm" which --strict
+          eval "$("$GITHUB_WORKSPACE/vvm" shellenv --shell=sh)"
+          v version | grep -q 0c3183c
+
+      - name: Build log on failure
+        if: failure()
+        run: cat "$HOME"/.vvm/projects/*/build.log 2>/dev/null | tail -200 || true

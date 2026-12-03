@@ -60,14 +60,53 @@ fn patch_save(p Project, name string, verbose bool) ! {
 	})!
 }
 
-fn patch_cmd(p Project, args []string, verbose bool) ! {
+// patch_fold rewrites the last patch as the full diff from the commit before it,
+// unsaved edits included, so a project can keep one cumulative patch file.
+fn patch_fold(p Project, file string, verbose bool) ! {
+	tree := installed_tree(p)!
+	patches := p.desired_patches()!
+	path := os.real_path(os.join_path(p.root, file))
+	target := p.rel(path)
+	if patches.len == 0 || patches.last().path != target {
+		return error('--into takes the last patch, applied after the others (`vvm patch list`); ${file} is not it')
+	}
+	with_lock(p, fn [p, tree, path, target, verbose] () ! {
+		head := git(tree, 'log', '-1', '--format=%s', 'HEAD')!.trim_space()
+		if head != 'vvm patch: ${target}' {
+			return error('${tree} is not at the commit of ${target}; run `vvm install`')
+		}
+		git(tree, 'add', '--all')!
+		stat := git(tree, 'diff', '--cached', '--stat', 'HEAD')!.trim_right('\n')
+		if stat == '' {
+			return error('no edits in ${tree} to save')
+		}
+		diff := git(tree, 'diff', '--cached', '--binary', '--no-color', '--no-ext-diff', 'HEAD~1')!
+		os.write_file(path, diff)!
+		git(tree, '-c', 'user.name=vvm', '-c', 'user.email=vvm@localhost', 'commit', '--quiet',
+			'--no-verify', '--amend', '--no-edit')!
+		eprintln(stat)
+		info('folded the edits into ${target}')
+		self_build(p, verbose)!
+		s := p.read_state() or { return error('lost ${p.state_path()}') }
+		p.write_state(State{
+			...s
+			patches: p.desired_patches()!
+		})!
+	})!
+}
+
+fn patch_cmd(p Project, args []string, flags []string, verbose bool) ! {
 	sub := if args.len > 0 { args[0] } else { 'list' }
 	match sub {
 		'save' {
 			if args.len != 2 {
-				return error('usage: vvm patch save <name>')
+				return error('usage: vvm patch save <name>, or vvm patch save --into <file>')
 			}
-			patch_save(p, args[1], verbose)!
+			if '--into' in flags {
+				patch_fold(p, args[1], verbose)!
+			} else {
+				patch_save(p, args[1], verbose)!
+			}
 		}
 		'diff' {
 			tree := installed_tree(p)!

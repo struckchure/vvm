@@ -2,7 +2,7 @@ module main
 
 import os
 
-const vvm_version = '0.1.0'
+const vvm_version = '0.2.0'
 
 const usage = 'vvm ${vvm_version}: a project-scoped V version manager
 
@@ -10,7 +10,8 @@ The project is the nearest directory with a .v-version. Its V is built from
 the version and patches that file names, in ~/.vvm/projects/<project>-<hash>.
 
 Usage:
-  eval "$(vvm shellenv)"   add to ~/.zshrc or ~/.bashrc: plain `v` then uses the
+  eval "$(vvm shellenv)"   add to ~/.zshrc or ~/.bashrc (PowerShell profile:
+                           `vvm shellenv | Out-String | Invoke-Expression`): plain `v` uses the
                            project V inside a project and the system V elsewhere
   vvm activate             put this project\'s V first on PATH in this shell
   vvm deactivate           undo activate
@@ -20,6 +21,7 @@ Usage:
   vvm install [version]    build the pinned V; with a version, pin it first
       --update             re-resolve a branch or tag to its newest commit
       --force              rebuild even when up to date
+      --strict             fail if V\'s sources have unsaved edits (also `which`)
       --bootstrap=make     build with V\'s `make` (default)
       --bootstrap=host     build with the V on PATH (or VVM_HOST_V)
   vvm src                  print the path of the project V\'s sources, to edit them
@@ -27,9 +29,11 @@ Usage:
   vvm patch [list]         list the patches applied on top of the version
   vvm patch diff           show unsaved edits to V\'s sources
   vvm patch save <name>    save those edits as .v-patches/NNN-<name>.patch
+  vvm patch save --into <file>
+                           fold them into <file>, the last patch, instead
   vvm patch reset          drop unsaved edits
   vvm status               show the pinned version, commit and patches
-  vvm which                print the path of the project V
+  vvm which [--strict]     print the path of the project V
   vvm clean                delete the project V build
   -v, --verbose            stream build output
 
@@ -80,13 +84,13 @@ fn run_cli(argv []string) ! {
 	verbose := '-v' in flags || '--verbose' in flags
 	match argv[0] {
 		'shellenv' {
-			print(init_script()!)
+			print(init_script(shell_from(flags)!)!)
 		}
 		'activate' {
-			print(activate_script()!)
+			print(activate_script(shell_from(flags)!)!)
 		}
 		'deactivate' {
-			print(deactivate_body())
+			print(deactivate_body(shell_from(flags)!))
 		}
 		'install' {
 			mut opts := InstallOpts{
@@ -100,7 +104,7 @@ fn run_cli(argv []string) ! {
 						...opts
 						bootstrap: bootstrap_from(f.all_after('='))!
 					}
-				} else if f !in ['--update', '--force', '-v', '--verbose'] {
+				} else if f !in ['--update', '--force', '--strict', '-v', '--verbose'] {
 					return error('unknown flag ${f} for install')
 				}
 			}
@@ -118,7 +122,11 @@ fn run_cli(argv []string) ! {
 			if args.len == 1 {
 				pin(args[0])!
 			}
-			install(load_project(os.getwd())!, opts)!
+			p := load_project(os.getwd())!
+			install(p, opts)!
+			if '--strict' in flags {
+				require_no_edits(p)!
+			}
 		}
 		'rebuild' {
 			p := load_project(os.getwd())!
@@ -129,7 +137,7 @@ fn run_cli(argv []string) ! {
 			info('rebuilt ${p.vexe()}')
 		}
 		'patch' {
-			patch_cmd(load_project(os.getwd())!, args, verbose)!
+			patch_cmd(load_project(os.getwd())!, args, flags, verbose)!
 		}
 		'status' {
 			status(load_project(os.getwd())!)!
@@ -142,6 +150,9 @@ fn run_cli(argv []string) ! {
 		'which' {
 			p := load_project(os.getwd())!
 			ensure_installed(p)!
+			if '--strict' in flags {
+				require_no_edits(p)!
+			}
 			println(p.vexe())
 		}
 		'clean' {
