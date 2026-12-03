@@ -193,9 +193,18 @@ fn build(p Project, commit string, opts InstallOpts) ! {
 						else { 'thirdparty-windows-amd64' }
 					}
 					info("cloning V's prebuilt TCC (vlang/tccbin ${branch})")
-					os.rmdir_all(os.join_path(tree, 'thirdparty', 'tcc')) or {}
-					git(tree, 'clone', '--quiet', '--depth=1', '--branch', branch,
-						'https://github.com/vlang/tccbin', os.join_path('thirdparty', 'tcc'))!
+					tcc := os.join_path(tree, 'thirdparty', 'tcc')
+					os.rmdir_all(tcc) or {}
+					git(tree, 'clone', '--quiet', '--filter=blob:none', '--single-branch',
+						'--branch', branch, 'https://github.com/vlang/tccbin', tcc)!
+					// The bundle from the pinned V's time, as with the C snapshot:
+					// an older V does not build with today's headers.
+					when := git(tree, 'log', '-1', '--format=%ct', commit)!.trim_space()
+					dated := git(tcc, 'rev-list', '-1', '--before=@${when}', 'HEAD')!.trim_space()
+					if dated != '' {
+						git(tcc, 'checkout', '--quiet', '--detach', dated)!
+						info('using TCC ${dated[..10]} (newest before ${commit[..10]})')
+					}
 				}
 				run(['cmd', '/c', script, '--local'], ro) or { return build_failed(log, err) }
 			} $else {
