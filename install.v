@@ -49,7 +49,7 @@ fn C.kill(pid int, sig int) int
 
 fn process_alive(pid int) bool {
 	$if windows {
-		res := os.execute('tasklist /FI "PID eq ${pid}" /NH /FO CSV')
+		res := os.exec(['tasklist', '/FI', 'PID eq ${pid}', '/NH', '/FO', 'CSV'])
 		return res.exit_code != 0 || res.output.contains('"${pid}"')
 	} $else {
 		return C.kill(pid, 0) == 0 || C.errno == C.EPERM
@@ -182,12 +182,18 @@ fn build(p Project, commit string, opts InstallOpts) ! {
 			has_tcc := os.is_dir(os.join_path(tree, 'thirdparty', 'tcc', '.git'))
 			$if windows {
 				// V's Windows build script; `--local` builds from vc/v_win.c as checked out.
+				// By full path: cmd need not search the working directory
+				// (NoDefaultCurrentDirectoryInExePath), and the script pushd's to its own.
+				script := os.join_path(tree, 'makev.bat')
+				if !os.is_file(script) {
+					return error('${script} is missing; this V has no Windows build script vvm knows, try --bootstrap=host')
+				}
 				if !has_tcc {
-					run(['cmd', '/c', 'makev.bat', 'latest_tcc'], ro) or {
+					run(['cmd', '/c', script, 'latest_tcc'], ro) or {
 						return build_failed(log, err)
 					}
 				}
-				run(['cmd', '/c', 'makev.bat', '--local'], ro) or { return build_failed(log, err) }
+				run(['cmd', '/c', script, '--local'], ro) or { return build_failed(log, err) }
 			} $else {
 				if !has_tcc {
 					run(['make', 'fresh_tcc'], ro) or { return build_failed(log, err) }
