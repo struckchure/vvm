@@ -43,6 +43,19 @@ fn shell_from(flags []string) !Shell {
 	return if os.user_os() == 'windows' { Shell.pwsh } else { Shell.sh }
 }
 
+// sh_path spells a path for a POSIX shell. On Windows that is Git Bash or
+// MSYS2, whose PATH uses `:` between entries and `/c/Users/...` paths.
+fn sh_path(path string) string {
+	if os.user_os() != 'windows' {
+		return path
+	}
+	p := path.replace('\\', '/')
+	if p.len >= 2 && p[1] == `:` {
+		return '/' + p[..1].to_lower() + p[2..]
+	}
+	return p
+}
+
 fn ps_quote(s string) string {
 	return "'" + s.replace("'", "''") + "'"
 }
@@ -55,7 +68,7 @@ fn write_shims() ! {
 	exe := os.executable()
 	note := 'Created by `vvm shellenv`: the project V where a .v-version is, the system V elsewhere.'
 	path := os.join_path(dir, 'v')
-	os.write_file(path, '#!/bin/sh\n# ${note}\nexec ${sh_quote(exe)} exec-v "$@"\n')!
+	os.write_file(path, '#!/bin/sh\n# ${note}\nexec ${sh_quote(sh_path(exe))} exec-v "$@"\n')!
 	os.chmod(path, 0o755)!
 	if os.user_os() == 'windows' {
 		os.write_file(os.join_path(dir, 'v.cmd'), '@echo off\r\nrem ${note}\r\n"${exe}" exec-v %*\r\n')!
@@ -67,7 +80,7 @@ fn init_script(shell Shell) !string {
 	exe := os.executable()
 	return match shell {
 		.sh {
-			'export PATH=${sh_quote(shims_dir())}:"\$PATH"
+			'export PATH=${sh_quote(sh_path(shims_dir()))}:"\$PATH"
 vvm() {
 	case "\$1" in
 		activate|deactivate) eval "\$(command vvm "\$@" --shell=sh)" ;;
@@ -125,7 +138,7 @@ fn activate_script(shell Shell) !string {
 		.sh {
 			'${deactivate_body(shell)}export _VVM_OLD_PATH="\$PATH"
 export VVM_ACTIVE=${sh_quote(p.root)}
-export PATH=${sh_quote(p.tree())}:"\$PATH"
+export PATH=${sh_quote(sh_path(p.tree()))}:"\$PATH"
 hash -r 2>/dev/null
 '
 		}

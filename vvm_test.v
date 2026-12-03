@@ -109,3 +109,11 @@ fn test_parse_vc_pins() {
 	}
 	assert with_ref('vc aaf7a08c4a3186b43bb827c01d7acb370d6539fd\nmaster\n', 'x') == 'vc aaf7a08c4a3186b43bb827c01d7acb370d6539fd\nx\n'
 }
+
+fn test_sh_path() {
+	$if windows {
+		assert sh_path('C:\\Users\\me\\.vvm\\shims') == '/c/Users/me/.vvm/shims'
+	} $else {
+		assert sh_path('/home/me/.vvm/shims') == '/home/me/.vvm/shims'
+	}
+}

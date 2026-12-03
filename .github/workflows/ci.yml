@@ -49,6 +49,18 @@ jobs:
           eval "$("$GITHUB_WORKSPACE/vvm" shellenv --shell=sh)"
           v version | grep -q 0c3183c
 
+      - name: PowerShell shim and activate (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Set-Location "$env:RUNNER_TEMP/proj"
+          & "$env:GITHUB_WORKSPACE/vvm.exe" shellenv | Out-String | Invoke-Expression
+          $out = v version
+          if ($out -notmatch '0c3183c') { throw "shim ran $out" }
+          vvm activate
+          (Get-Command v).Source
+          vvm deactivate
+
       - name: Build log on failure
         if: failure()
         run: |
