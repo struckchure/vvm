@@ -11,10 +11,12 @@ jobs:
     name: Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    # macOS on Intel runners: GitHub's arm64 ones are short of capacity and drop
+    # queued jobs after 15 minutes. The arm64 release binary is cross-compiled.
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest, windows-latest]
+        os: [ubuntu-24.04, macos-15-intel, windows-latest]
     defaults:
       run:
         shell: bash

@@ -7,18 +7,17 @@ on:
 permissions:
   contents: write
 
+# A tag points at a commit that already passed CI on main, so this only builds.
 jobs:
-  test:
-    uses: ./.github/workflows/ci.yml
-
   build:
     name: Build (${{ matrix.target }})
-    needs: test
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
         include:
-          - { os: macos-latest, target: macos-arm64 }
+          # Both macOS builds run on Intel runners, which GitHub has more of
+          # than arm64 ones; the arm64 binary is cross-compiled there.
+          - { os: macos-15-intel, target: macos-arm64, cross: arm64 }
           - { os: macos-15-intel, target: macos-x86_64 }
           - { os: ubuntu-24.04, target: linux-x86_64 }
           - { os: ubuntu-24.04-arm, target: linux-arm64 }
@@ -39,8 +38,15 @@ jobs:
       - name: Build vvm
         run: |
           ext=""; [ "$RUNNER_OS" = Windows ] && ext=".exe"
-          v -prod -o "vvm-${{ matrix.target }}$ext" .
-          "./vvm-${{ matrix.target }}$ext" --version
+          out="vvm-${{ matrix.target }}$ext"
+          if [ -n "${{ matrix.cross }}" ]; then
+            # V picks some assembly by target arch (-arch); clang compiles and links for it.
+            v -arch "${{ matrix.cross }}" -prod -cflags "-arch ${{ matrix.cross }}" -ldflags "-arch ${{ matrix.cross }}" -o "$out" .
+            file "$out" | grep -q "${{ matrix.cross }}"
+          else
+            v -prod -o "$out" .
+            "./$out" --version
+          fi
 
       - uses: actions/upload-artifact@v4
         with:
