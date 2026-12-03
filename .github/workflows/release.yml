@@ -51,7 +51,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: vvm-${{ matrix.target }}
-          path: vvm-${{ matrix.target }}*
+          # Not vvm-*: the Windows build leaves a .exe.manifest beside the binary.
+          path: |
+            vvm-${{ matrix.target }}
+            vvm-${{ matrix.target }}.exe
+          if-no-files-found: error
 
   release:
     needs: build
