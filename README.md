@@ -45,20 +45,18 @@ In PowerShell, add `vvm shellenv | Out-String | Invoke-Expression` to your profi
 ## `.v-version`
 
 ```text
-# One version: a full commit hash, a tag (0.4.8, weekly.2024.40) or a branch (master).
+# One version: a full commit hash, a tag (0.5.1) or a branch (master).
 49692e6f06996d96628682c156ac9aa5748f382b
 
-repo https://github.com/vlang/v          # optional: build from a fork
-patch tools/compiler-patches/fix.patch    # optional, repeatable, relative to the project
+repo https://github.com/vlang/v                      # optional: build from a fork
+patch tools/compiler-patches/fix.patch               # optional, repeatable, relative to the project
 vc aaf7a08c4a3186b43bb827c01d7acb370d6539fd          # optional: the C snapshot to bootstrap from
 vc windows 99533a7cecef5d59f7bf01ee5034f24b759ce294  # optional: the same, for one OS
 ```
 
-vvm also applies every `.v-patches/*.patch`, by name, after the `patch` lines. A file holding only a commit hash, as most projects have, works as is.
+vvm also applies every `.v-patches/*.patch`, by name, after the `patch` lines. A file holding only a commit hash works as is. The project is the nearest directory, upwards from where you run vvm, that holds a `.v-version`.
 
-The project is the nearest directory, upwards from where you run vvm, that holds a `.v-version`.
-
-A branch or tag stays on the commit it first resolved to. `vvm install --update` moves it to the newest one. Short commit hashes can't be fetched, so write the full 40 characters.
+[docs/v-version.md](docs/v-version.md) is the full reference: the syntax, every declaration and its values, patch order, how vvm picks a C snapshot, what rebuilds V, and the errors.
 
 ## Commands
 

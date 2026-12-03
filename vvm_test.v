@@ -117,3 +117,9 @@ fn test_sh_path() {
 		assert sh_path('/home/me/.vvm/shims') == '/home/me/.vvm/shims'
 	}
 }
+
+fn test_second_repo_is_an_error() {
+	if _ := parse_version_spec('master\nrepo https://a.example/v\nrepo https://b.example/v\n') {
+		assert false
+	}
+}

@@ -32,6 +32,7 @@ fn (s VersionSpec) vc_for(os_name string) string {
 
 fn parse_version_spec(text string) !VersionSpec {
 	mut s := VersionSpec{}
+	mut seen_repo := false
 	for i, raw in text.split_into_lines() {
 		line := raw.all_before('#').trim_space()
 		if line == '' {
@@ -62,6 +63,10 @@ fn parse_version_spec(text string) !VersionSpec {
 					return error('${version_file}:${i + 1}: `${fields[0]}` takes one value')
 				}
 				if fields[0] == 'repo' {
+					if seen_repo {
+						return error('${version_file}:${i + 1}: a second `repo` line; the file names one')
+					}
+					seen_repo = true
 					s.repo = fields[1]
 				} else {
 					s.patches << fields[1]
