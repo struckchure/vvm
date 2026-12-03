@@ -51,4 +51,11 @@ jobs:
 
       - name: Build log on failure
         if: failure()
-        run: cat "$HOME"/.vvm/projects/*/build.log 2>/dev/null | tail -200 || true
+        run: |
+          cat "$HOME"/.vvm/projects/*/build.log 2>/dev/null | tail -200 || true
+          for t in "$HOME"/.vvm/projects/*/v; do
+            echo "== $t"; ls -la "$t" | head -60
+            git -C "$t" log --oneline -3 || true
+            git -C "$t" status --short | head -20 || true
+            git -C "$t" ls-files | grep -i '\.bat$' || true
+          done
