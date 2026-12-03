@@ -181,17 +181,21 @@ fn build(p Project, commit string, opts InstallOpts) ! {
 			prepare_vc(tree, commit, p.spec.vc_for(os.user_os()), log)!
 			has_tcc := os.is_dir(os.join_path(tree, 'thirdparty', 'tcc', '.git'))
 			$if windows {
-				// V's Windows build script; `--local` builds from vc/v_win.c as checked out.
-				// By full path: cmd need not search the working directory
-				// (NoDefaultCurrentDirectoryInExePath), and the script pushd's to its own.
-				script := os.join_path(tree, 'makev.bat')
-				if !os.is_file(script) {
-					return error('${script} is missing; this V has no Windows build script vvm knows, try --bootstrap=host')
-				}
+				// V's Windows build script: makev.bat, or make.bat before V renamed it.
+				// `--local` builds from vc/v_win.c as checked out and skips fetching
+				// TCC, so vvm clones V's prebuilt TCC first. By full path: cmd need
+				// not search the working directory, and the script pushd's to its own.
+				script := windows_build_script(tree)!
 				if !has_tcc {
-					run(['cmd', '/c', script, 'latest_tcc'], ro) or {
-						return build_failed(log, err)
+					branch := match os.getenv('PROCESSOR_ARCHITECTURE').to_upper() {
+						'X86' { 'thirdparty-windows-i386' }
+						'ARM64' { 'thirdparty-windows-arm64' }
+						else { 'thirdparty-windows-amd64' }
 					}
+					info("cloning V's prebuilt TCC (vlang/tccbin ${branch})")
+					os.rmdir_all(os.join_path(tree, 'thirdparty', 'tcc')) or {}
+					git(tree, 'clone', '--quiet', '--depth=1', '--branch', branch,
+						'https://github.com/vlang/tccbin', os.join_path('thirdparty', 'tcc'))!
 				}
 				run(['cmd', '/c', script, '--local'], ro) or { return build_failed(log, err) }
 			} $else {
@@ -277,6 +281,16 @@ fn prepare_vc(tree string, commit string, pinned string, log string) ! {
 	f.writeln('vvm: vc ${snap} (${how})')!
 	f.close()
 	info('using C snapshot ${snap[..10]} (${how})')
+}
+
+fn windows_build_script(tree string) !string {
+	for name in ['makev.bat', 'make.bat'] {
+		path := os.join_path(tree, name)
+		if os.is_file(path) {
+			return path
+		}
+	}
+	return error('${tree} has neither makev.bat nor make.bat; try --bootstrap=host')
 }
 
 fn build_failed(log string, err IError) IError {
