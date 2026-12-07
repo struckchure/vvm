@@ -2,7 +2,7 @@ module main
 
 import os
 
-const vvm_version = '0.2.0'
+const vvm_version = '0.3.0'
 
 const usage = 'vvm ${vvm_version}: a project-scoped V version manager
 

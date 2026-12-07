@@ -18,7 +18,7 @@ Prebuilt binaries for macOS, Linux and Windows are on the [releases page](https:
 curl -fsSL https://raw.githubusercontent.com/struckchure/vvm/main/install.sh | sh
 ```
 
-`VVM_VERSION=v0.2.0` pins a release; `VVM_BIN_DIR` changes the directory (default `~/.local/bin`). To build vvm from source instead, use any V: `v -prod -o ~/.local/bin/vvm .`
+`VVM_VERSION=v0.3.0` pins a release; `VVM_BIN_DIR` changes the directory (default `~/.local/bin`). To build vvm from source instead, use any V: `v -prod -o ~/.local/bin/vvm .`
 
 ## Use plain `v`
 
