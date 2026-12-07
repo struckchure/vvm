@@ -51,7 +51,7 @@ fn patch_save(p Project, name string, verbose bool) ! {
 		commit_tree(tree, 'vvm patch: ${p.rel(path)}')!
 		eprintln(stat)
 		info('saved ${p.rel(path)}')
-		self_build(p, verbose)!
+		self_build(p, verbose, true)!
 		mut s := p.read_state() or { return error('lost ${p.state_path()}') }
 		p.write_state(State{
 			...s
@@ -86,7 +86,7 @@ fn patch_fold(p Project, file string, verbose bool) ! {
 			'--no-verify', '--amend', '--no-edit')!
 		eprintln(stat)
 		info('folded the edits into ${target}')
-		self_build(p, verbose)!
+		self_build(p, verbose, true)!
 		s := p.read_state() or { return error('lost ${p.state_path()}') }
 		p.write_state(State{
 			...s

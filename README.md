@@ -66,9 +66,9 @@ vvm also applies every `.v-patches/*.patch`, by name, after the `patch` lines. A
 | `vvm activate` / `vvm deactivate` | Puts the project V first on PATH in this shell, or restores PATH. |
 | `vvm <v args>` | Runs the project V: `vvm run x.v`, `vvm fmt -w .`, `vvm version`. Builds it first when needed. |
 | `vvm v <v args>` | The same, for V commands that vvm uses too: `vvm v install mod`, `vvm v help`. |
-| `vvm install [version]` | Builds the pinned V. With a version, pins it first, creating `.v-version` when there is none. `--update`, `--force`, `--strict`, `--bootstrap=make\|host`, `-v` to stream the build. |
+| `vvm install [version]` | Builds the pinned V, optimised. With a version, pins it first, creating `.v-version` when there is none. `--update`, `--force`, `--strict`, `--bootstrap=make\|host`, `-v` to stream the build. |
 | `vvm src` | Prints the path of the project V's sources, to edit them. |
-| `vvm rebuild` | Rebuilds the project V with itself, after you edit its sources. |
+| `vvm rebuild` | Rebuilds the project V with itself, after you edit its sources. A quick build; `--prod` makes the optimised one. |
 | `vvm patch [list]` | Lists the patches, in the order they apply. |
 | `vvm patch diff` | Shows unsaved edits to V's sources. |
 | `vvm patch save <name>` | Saves those edits as `.v-patches/NNN-<name>.patch` and rebuilds. |
@@ -101,5 +101,7 @@ Each project's build lives in `~/.vvm/projects/<name>-<hash of its path>/` (or u
 - `build.log`: the output of the last build.
 
 The default bootstrap is V's own `make`. Run alone, `make` pulls the newest C snapshot from `vlang/vc`, which can't build an older V. So vvm checks out the snapshot generated from the pinned commit first (each `vlang/vc` commit names its V commit), or the newest snapshot before it for a commit `vlang/vc` doesn't have, such as one from a fork. A `vc` line in `.v-version` overrides that choice, for every OS or for one, when a snapshot is known to fail somewhere (for example, on one C library). Then it runs `make local=1` (`makev.bat --local` on Windows), which keeps that snapshot. It needs network access and a C compiler. `--bootstrap=host` (or `VVM_BOOTSTRAP=host`) builds `cmd/v` with the V on your PATH, or `VVM_HOST_V`, instead. That works offline, but only when that V can compile the pinned sources.
+
+The bootstrap leaves a V compiled without optimisation. vvm then rebuilds V with itself using `-prod` and the system C compiler, which takes a few minutes and makes the compiler several times faster on large programs. `vvm patch save` does the same. If that build fails, vvm falls back to a quick build. Set `VVM_QUICK_BUILD=1` to always use the quick build.
 
 vvm runs on macOS, Linux and Windows; CI builds and runs a pinned V on all three.

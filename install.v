@@ -225,21 +225,37 @@ fn build(p Project, commit string, opts InstallOpts) ! {
 	if !os.is_file(p.vexe()) {
 		return error('the build finished but left no ${p.vexe()}; see ${log}')
 	}
+	// The bootstrap leaves a TCC-built V; replace it with an optimised one.
+	self_build(p, opts.verbose, true)!
 }
 
-// self_build rebuilds the tree's V with itself, the fast path after editing V's sources.
-fn self_build(p Project, verbose bool) ! {
+// self_build rebuilds the tree's V with itself. An optimised build (`-prod`,
+// with the system C compiler) takes a few minutes and makes the compiler
+// several times faster than V's default TCC build; installs and saved patches
+// use it. A quick build is for trying edits to V's sources.
+fn self_build(p Project, verbose bool, optimised bool) ! {
 	tree := p.tree()
 	log := p.log_path()
 	os.write_file(log, '')!
 	next := os.join_path(tree, exe_name('v.vvm-next'))
-	info('rebuilding V with itself, log: ${log}')
-	run([p.vexe(), '-o', next, 'cmd/v'],
+	ro := RunOpts{
 		cwd:     tree
 		log:     log
 		echo:    verbose
 		capture: false
-	) or { return build_failed(log, err) }
+	}
+	if optimised && os.getenv('VVM_QUICK_BUILD') != '1' {
+		info('rebuilding V with itself, optimised (a few minutes), log: ${log}')
+		if _ := run([p.vexe(), '-prod', '-o', next, 'cmd/v'], ro) {
+			os.mv(next, p.vexe())!
+			return
+		}
+		info('the optimised build failed (see ${log}); falling back to a quick build')
+		os.rm(next) or {}
+	} else {
+		info('rebuilding V with itself, log: ${log}')
+	}
+	run([p.vexe(), '-o', next, 'cmd/v'], ro) or { return build_failed(log, err) }
 	os.mv(next, p.vexe())!
 }
 

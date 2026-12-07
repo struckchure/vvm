@@ -26,6 +26,8 @@ Usage:
       --bootstrap=host     build with the V on PATH (or VVM_HOST_V)
   vvm src                  print the path of the project V\'s sources, to edit them
   vvm rebuild              rebuild the project V with itself after editing them
+      --prod               optimised build, as install and patch save make
+                           (VVM_QUICK_BUILD=1 keeps those quick instead)
   vvm patch [list]         list the patches applied on top of the version
   vvm patch diff           show unsaved edits to V\'s sources
   vvm patch save <name>    save those edits as .v-patches/NNN-<name>.patch
@@ -131,8 +133,9 @@ fn run_cli(argv []string) ! {
 		'rebuild' {
 			p := load_project(os.getwd())!
 			installed_tree(p)!
-			with_lock(p, fn [p, verbose] () ! {
-				self_build(p, verbose)!
+			optimised := '--prod' in flags
+			with_lock(p, fn [p, verbose, optimised] () ! {
+				self_build(p, verbose, optimised)!
 			})!
 			info('rebuilt ${p.vexe()}')
 		}
